@@ -672,3 +672,68 @@ control digest also matches the earlier failing arm's controls.
 VERDICT -> The tail change resolves the observed numerical
 difference in this fixture. Test 90K, HTTP cache branches and
 near-200K residency before selecting it for the daily service.
+
+## 2026-12-01 11:20 UTC - Faster sole drafting with shared score retained
+
+CONFIG -> R9 at 1024 solo/512 busy, same eight slots and
+weights. Compare compact host scoring, OOO with host drafting,
+ordered device drafting, and ordered device drafting only for a
+sole active stream with compact host scoring for shared rounds.
+Retirement drains and discards a pending device draft before its
+physical sequence returns to the allocator.
+
+COMMAND -> run-r9-window.sh, window-20261201T104936Z.
+Repeat the coding rates, exact native IDs, sampling matrix and
+26 cancel/reuse streams spanning C1, C4 and C8. Compare compact
+host and hybrid outputs directly on the same binary.
+
+RESULT -> Median greedy C1/C4 and sampled C1/C4 were
+149.73/253.36 and 143.63/227.81 for compact host;
+151.35/251.71 and 146.36/239.79 for OOO host;
+170.08/251.85 and 164.52/218.58 for ordered device;
+169.70/250.41 and 164.34/239.72 tok/s for hybrid.
+Hybrid matched 30 timed digests, 20 standard native streams,
+16 matrix streams and 26 cancel/reuse streams. Five retiring
+slots explicitly discarded pending device drafts. Sampled C4
+overlap lasted 9.66-10.09 s on the three repeats. Both mixed
+markers matched; median SSE gaps were 382-383 ms and maxima
+396/419 ms. One 6-to-7 slab reserve took 327.7 ms. No recorded
+fallbacks, clean native exits and paired collective post-health.
+
+RESULT -> Upstream advanced to 13a0ea4e. The 26 changes since
+74ea6bc cover image LoRA, Metal Inkling and Kolibri, with no
+changed Flash-Next XPU files. Evidence in
+upstream-13a0ea4-compare.json. The optional GDN DPAS scan rounds
+intermediates and uses a 64-row-padded output without guarding
+arbitrary unaligned capacity. Keep the current exact J2 path.
+
+VERDICT -> Advance hybrid drafting to the integrated pressure
+and live checks. Assess cached tail latency with warmed slabs.
+
+## 2026-12-01 11:30 UTC - Prefill transport exposure and small-shape limit
+
+CONFIG -> R9, opt-in per-rank device timestamps immediately
+before and after each prefill reduction, calibrated to host time.
+The matcher separately screens 256 busy rows and the two optional
+attention kernels without timing instrumentation.
+
+COMMAND -> r9-transport-profile:prefill-screen,
+r9-prefill-ab-boundary:8,2048,combined256,1 and
+r9-prefill-ab-pages:9,29703,qsa_transpose+merge_block,1 under
+window-20261201T104936Z. Subtract cumulative reports at 8 and 24
+chunks to focus on the 30.7K-row span.
+
+RESULT -> 1536 reductions, 2885.52 ms after the later producer
+stamp, 971.51 ms producer skew and 59.74 ms host append over
+18961.3 ms instrumented wall. The first quantity includes the
+producer barrier, push, peer wait and local sum. It does not
+separate the copy from the synchronized consumers. 256 rows
+changed draft hashes on the 2048-token fixture and took 1.555 s
+versus 1.312/1.325 s at 512. Main logits and the forced
+continuation matched in that case. Both attention arms matched
+the 29703-row oracle; changes in overall time were below 0.2%.
+
+VERDICT -> Retain 512 busy rows and the established attention
+paths. Test R10's opt-in MoE producer peer stores on whole-model
+wall and exact outputs. The ready stamp will occur after the
+fused stores, so transport phase comparisons alone cannot rank it.
