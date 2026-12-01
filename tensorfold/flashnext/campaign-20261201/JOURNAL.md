@@ -737,3 +737,69 @@ VERDICT -> Retain 512 busy rows and the established attention
 paths. Test R10's opt-in MoE producer peer stores on whole-model
 wall and exact outputs. The ready stamp will occur after the
 fused stores, so transport phase comparisons alone cannot rank it.
+
+## 2026-12-01 11:40 UTC - Direct MoE peer stores on full prompts
+
+CONFIG -> R10 cb723c1d, diagnostic SHA256
+f73cb49eede6f441bd149e0e74916a21e63b47aca47ee58007b65d00c37e0f63.
+The existing MoE combine writes local and peer partials, then
+signals the existing ordered TP2 collective. Compare the same
+2048-row partial-tail recipe with the peer store off/on/off.
+
+COMMAND -> window-v9.sh
+r10-prefill-ab-peer:9,4103+29703,prefill_moe_peer,1. Evidence in
+window-20261201T113436Z. Both cards and compiled collectives were
+checked before and after this arm.
+
+RESULT -> At 4103 rows, controls took 2.361/2.364 s and the
+candidate took 2.321 s. At 29703, controls took 18.759/18.763 s
+and the candidate took 18.470 s. Full first logits, draft IDs
+and probabilities, and eight continuation rows matched in both
+cases. Both-card health and cleanup passed. The candidate saves
+about 1.6-1.7% on this whole-model diagnostic.
+
+VERDICT -> Candidate for the integrated profile if the wider
+prompt shape passes the long oracle. Require actual HTTP rates,
+large-context KV residency, forced recovery and post-health.
+
+## 2026-12-01 11:47 UTC - Partial-tail prefill at 89607 tokens
+
+CONFIG -> R9 cb5ca4a59; same binary and IQ3_XXS model, ordered
+TP2, int8 pages and recorded decode. Compare the optimized
+512-row reference against full 2048-row chunks with partial
+spans split to at most the existing 512-row busy width.
+
+COMMAND -> window-v9.sh
+r9-prefill-ab-90k:8,89607,combined2048_tail,1, in
+window-20261201T113436Z, with both-card post-health.
+
+RESULT -> A/B/A prompt times were 70.824/60.263/70.569 s.
+Full first logits, draft IDs and probabilities and eight forced
+continuation rows matched exactly. Both cards passed post-health.
+
+VERDICT -> Advance the split-tail schedule to matched HTTP
+testing and full two-stream residency. Build the peer-store
+server after the timed window to keep the CPU comparison quiet.
+
+## 2026-12-01 11:54 UTC - Served 1024 and 2048-row prefill
+
+CONFIG -> R9 cb5ca4a59. Same binary, model, 512 busy rows,
+ordered playback and sampled partition keys. Change solo width
+from 1024 to 2048 and select the small-partial-tail path.
+
+COMMAND -> window-v9.sh r9-served:decode-screen+prefill-screen
+r9-served2048-tail:prefill-screen+cache-branches, under
+window-20261201T113436Z. Compare the prefill cases by prompt and
+completion counts, finish reasons and output-text digests.
+
+RESULT -> The 14 text outputs matched. Cold 32K TTFT was
+21.599 vs 20.776 s (1515 vs 1575 tok/s). Cold 4K C1 repeated
+2.501-2.505 vs 2.556 s (1623-1625 vs 1590 tok/s). C4 four
+cold 4K prompts completed first tokens in 10.243 vs 10.433 s.
+32K cached TTFT was 304 vs 304 ms. Cache branches passed, both
+servers exited cleanly and both cards passed post-health.
+
+VERDICT -> The wider schedule benefits long prompts and has a
+small-prompt cost on these fixtures. Test the combined peer
+store profile against the previous live profile and retain the
+512-row concurrent chunk setting.
