@@ -535,3 +535,62 @@ resident streams and eight slots. Thinking, tool round trip, four
 concurrent requests, vision and 2048-token HTTP streaming passed.
 
 VERDICT -> Use R6 as the daily fallback during further optimization.
+
+## 2026-12-01 10:03 UTC - Authenticated R6 timing
+
+CONFIG -> The promoted R6 binary in the canonical service, reached
+through the same authenticated frontdoor as the R4 live baseline.
+Compare only the matching foreground workloads and record the
+timestamps and live model IDs with each run.
+
+COMMAND -> cpu-run --quiet compare-v4.py, prefill-screen and
+decode-screen. Evidence in live-r6-20261201T100052Z. Verify the
+prefill outputs against live-r4-20261201T093406Z.
+
+RESULT -> R6 measured 1697/1715 tok/s on the 4K cold repeats,
+1591 tok/s at 32K and 1643 tok/s aggregate for four cold 4K
+prompts. The appended 32K follow-up took 305 ms. All 14 output
+digests and matched token counts agree with the R4 live sample.
+Across three decode repeats, C1 and C4 medians were 148.43
+and 252.02 tok/s greedy and 143.54 and 236.26 tok/s sampled.
+Model identity and the service health were checked at the endpoint.
+
+VERDICT -> The cold prompt improvement reproduces on the live
+endpoint. The prefill target remains open. Test the faster queue
+and draft paths with the same model and request parameters.
+
+## 2026-12-01 10:27 UTC - Decode queue split and 2048-row prefill profile
+
+CONFIG -> R7 a5243740 under the R6 serving settings. Compare
+ordered host drafting, out-of-order replay with device drafting,
+host active head rows, and partition-owned host score. R8 036605e3
+records named prefill kernels under the R6 solo chunk limit.
+
+COMMAND -> CAMPAIGN_COLLECTIVE=1 window-v7.sh with r7-served,
+r7-served-ooo, r7-served-owned-control, r7-served-owned and
+r8-served-profile. Artifacts in window-20261201T100342Z.
+
+RESULT -> Ordered medians greedy C1/C4 149.50/248.73, sampled
+144.56/232.45 tok/s. OOO plus device drafts measured
+173.94/246.50 and 168.79/222.88. All 30 timed output digests
+and 36 native oracle streams matched. Both runs recorded zero
+verify fallbacks. The active-head and owned-score medians were
+148.95/250.45 and 150.28/253.50 greedy, 144.32/238.65 and
+145.92/240.13 sampled. The scorer matched 30 timed outputs and
+20 exact oracle streams against active head alone. All four exits
+were clean and both-card and compiled-collective health passed.
+
+RESULT -> Between named reports at 8 and 24 chunks, 30697 rows
+took 18954 ms with profiling. Rank 0 sparse attention takes
+3284 ms, followed by GDN at 1075, dense GEMM 1020, HC up 993,
+HC down 914, sparse merge 744, IQ3_S routed up 699, QSA scores
+656 and writeback/norm 559. The kernel intervals overlap across
+ranks and the trace adds synchronization. The largest control
+point remains sparse attention. Rank gaps include peer waits.
+
+VERDICT -> Isolate OOO from device drafting on identical binaries.
+Qualify C1 fast drafting alongside the shared host scorer. A
+source ownership review found a retirement route that could
+recycle a sequence with pending draft IDs. Advance the R9
+retirement fix with cancellation and forced-park tests. Screen
+exact sparse merge and QSA changes on a full prefill workload.
