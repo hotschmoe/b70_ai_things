@@ -981,3 +981,83 @@ VERDICT -> The live endpoint reproduces lab throughput and
 correctness on the matched screens. C4 exceeds 200 tok/s on these
 drafted and target-only workloads; cold prefill remains below
 2000 tok/s and target-only C1 below 100 tok/s.
+
+## 2026-12-01 13:27 UTC - Short-request tail under long prompt load
+
+CONFIG -> R10 canonical live service, unchanged settings during
+the C4 synthetic release soak. Examine unusually slow first
+tokens on small text-only streaming requests.
+
+COMMAND -> Correlate soak/requests.jsonl with the TensorFold
+request-completion and cache-copy logs. Read lane_host_fill.zig,
+xpu_lane_prompt.zig, xpu_flashnext_evict.zig and
+xpu_flashnext_cache.zig, with an independent read-only review.
+
+RESULT -> A 1168-token chat under three concurrent requests took
+51.459 s to first token, with 0.795 s logged queue wait and
+25.322 ms for the eventual two-token prefix snapshot restore.
+The restore and the first short prefill occurred after alternating
+2048-row chunks from two long prompts. A second 591-token chat
+with 458 cached tokens took 14.828 s, queue wait 0.713 s and
+restore 25.050 ms. Both requests returned HTTP 200 and
+completed their output streams.
+
+VERDICT -> The copy timers cover only the started transfers.
+The dominant wait is after admission and before first prompt
+progress. Source permits contention from in-flight saves and
+optional mirrors, and the scheduler counts even a failed fill
+attempt toward aging of competing fills. These mechanisms are
+plausible; the observed requests have no per-call trace to
+distinguish them. A targeted replay harness is staged. For
+causal attribution, capture TF_LANE_TRACE and XPU_FN_CACHE_TIMING
+in a lab window with per-reason wait counters.
+
+## 2026-12-01 13:53 UTC - Live mixed-traffic soak
+
+CONFIG -> R10 serving on the canonical authenticated endpoint,
+same cgroup executable and PID as the release screens. Four
+synthetic clients send agent, chat, document QA and image turns
+with the configured context, sampling and reasoning options.
+
+COMMAND -> release_traffic.py via run-live-final.sh, 58 min from
+12:55:27 to 13:53:27 UTC. Full reports in
+live-final-20261201T125231Z/soak/summary.json and summary.txt.
+
+RESULT -> PASS. All 184 requests completed, with peak C4, 154
+complete streaming responses, 120 valid tool calls, 12/12
+document answers and 19/19 images correct. 111 of 140 follow-ups
+had a cached prefix; the average cached fraction across all
+follow-ups was 60.7%. Maximum prompt plus response allowance was
+98358 tokens. No fatal server lines, process swap or service
+restarts. VRAM stayed flat on both cards. The only warning was
+agent follow-up TTFT p99 of 55.2 s versus the 30 s diagnostic
+threshold.
+
+VERDICT -> Keep the qualified R10 profile live. Throughput,
+output and health gates passed. The mixed-workload first-token
+tail remains an open performance issue.
+
+## 2026-12-01 13:55 UTC - Reproduce short-request delay on R10
+
+CONFIG -> Same live R10 process after soak drain. Send one short
+prompt alone, then admit a similar short prompt four seconds
+after two cold long prompts begin. Use distinct recovery codes
+and check each response.
+
+COMMAND -> cpu-run --quiet compare-short-behind-long.py, using
+the authenticated 18080 endpoint. Evidence in
+live-final-20261201T125231Z/short-behind-long and the matching
+TensorFold server log lines.
+
+RESULT -> Solo, 1185 tokens with two cached, reached first token
+in 0.833 s. With 51286- and 44830-token prompts in flight, the
+1186-token request with two cached reached first token in
+26.048 s, of which only 0.806 s was logged queue time. All four
+recovery codes matched. The 44830-token prompt reached its first
+token 1.946 s before the short request. The log shows 2048-row
+prefill progressing on one long prompt, then two prefix restores
+of 21/39 ms and the first rows of the short and other long prompt.
+
+VERDICT -> Short-request first-token delay reproduces on demand
+with a small C3 replay. The wait precedes the eventual snapshot
+transfers. Preserve the live profile and the replay evidence.
