@@ -1,13 +1,29 @@
-# hotschmoe-dd on TensorFold Flash-Next: cutover prep (owner: worker INT)
+# hotschmoe-dd on TensorFold Flash-Next
 
-Nothing here is installed, enabled or started until the owner runs the cutover. Strata 0.2.16
-(hotschmoe-dd.service, strata/flash-next/dd/hotschmoe-dd-0216.json) serves production on both cards until then.
-Plan and status: ../SERVE-READINESS.md. The GPU window and its gates: ../GPU-TESTS.md.
+The installed `60-tensorfold.conf` drop-in selects the qualified
+`tf-dd-campaign.env` profile under the canonical `hotschmoe-dd.service`.
+It serves both B70s with eight 200K slots. The frontdoor continues to
+serve the authenticated `hotschmoe-dd` model on port 18080.
+The older dedicated TensorFold unit is retained for historical windows.
+
+The campaign profile uses 2048-row solo prefill, 512 rows beside a decoder,
+exact sampled top-k partitioning, batched penalties, and preallocated host
+slabs for the RAM cache and parking tier. To select
+the frozen TensorFold fallback, point `TF_DD_CONFIG` in the installed
+drop-in at `tf-dd-prod.env`, reload systemd, and restart the user unit.
+
+To restore the saved Strata service, move the installed
+`60-tensorfold.conf` out of the user unit's drop-in directory, reload
+the user systemd manager, and restart `hotschmoe-dd`. The installed
+Strata profile remains available through `30-strata-0169.conf`.
+The current comparison is recorded in
+[the campaign journal](../campaign-20261201/JOURNAL.md).
 
 | File | Role |
 |---|---|
 | build_dd.sh <commit> | frozen ReleaseFast xpu-native build in a detached worktree /mnt/vm_8tb/b70/build/tensorfold-dd/<commit8> (cpu-run, MemoryMax 90G, -j4); prints the sha256 |
-| tf-dd-prod.env | production candidate: frozen b70/dd-serve build, 200000 context x 4, reasoning medium, 16384 thinking budget, item flags (KV/SAMP/VIS/API) |
+| tf-dd-campaign.env | qualified campaign binary and performance settings, based on the frozen profile |
+| tf-dd-prod.env | frozen a4b1394c build, eight 200000-token slots, reasoning medium, 16384 thinking budget, KV parking, sampling, vision and tools |
 | tf-dd-common.env | engine env shared by all variants (int-rf2 bench env) |
 | tf-dd-b1.env, tf-dd-b2.env | older 372bf1b2 greedy-only variants (desc windows 20480; int8 paged 131072) |
 | dd_launch_tf.sh | ExecStart body: sources the env file, checks the frozen sha and the port, execs the server (TF_PORT, TF_LISTEN, TF_EXTRA_ARGS, TF_DD_DRYRUN=1) |

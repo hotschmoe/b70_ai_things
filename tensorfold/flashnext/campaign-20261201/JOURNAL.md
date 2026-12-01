@@ -365,3 +365,173 @@ This smoke ran while a separate CPU build was active, so its timing
 is not used as performance evidence. Raw files are in deploy/early.
 
 VERDICT -> Keep R4 as the daily reference while screening R6/R7.
+
+## 2026-12-01 09:14 UTC - R6 sampling through HTTP and prefill screens
+
+CONFIG -> Matched R6 3b1b81742 serving arms with six preallocated slabs,
+64-token optional snapshot spacing, 512/512 chunks and the same MTP
+policy. Change only partition keys, then add shared penalty gathers.
+The isolated prompt harness compares under a common allocation cap.
+
+COMMAND -> window-v6.sh r6-warm:decode-screen+sampling-matrix
+r6-keys:decode-screen+sampling-matrix r6-sampling:decode-screen+sampling-matrix
+r6-prefill-ab-2048:7,4103,combined2048,2
+r6-prefill-ab-long:9,29703,combined1024,1
+r6-prefill-ab-sparse:9,29703,block4,1 r6-prefill-ab-merge:7,4103,merge_gate,2.
+Raw evidence in window-20261201T085131Z. The sampling matrix covers
+four concurrent requests at a time with top-k 0/1/8/20/64/96, greedy
+with penalties, plain sampling, and positive/negative presence and
+frequency penalties. Run each matrix with and without draft.
+
+RESULT -> Control/partition/partition+shared sampled C1 medians
+140.6/143.7/143.6 tok/s and C4 220.3/226.1/232.5 tok/s. Greedy C1
+148.1/147.3/149.2 and C4 246.9/245.5/245.0 across the same arms.
+Every arm matched all 30 output digests/counts and both candidates
+matched all 16 complete matrix token-ID streams and finish reasons.
+The full sampling improvement is smaller than the partition-only
+microbenchmark ratio. The exact shared variation is +5.5% sampled C4.
+
+RESULT -> On 4103 tokens, the 2048 combined arm took 2.361 s median
+versus 2.901 s for baseline 512, with exact full logits, three draft
+IDs/probabilities and eight continuation rows. This is a recipe
+screen, including the GDN, expert and draft-absorption changes.
+The 2048 allocation cap left 969 auto pages (two 200K streams budgeted).
+The 29703-token combined 1024 arm also matched all hashes and used
+20.053 s versus 23.153 s for baseline 512. Four-key page addressing
+alone used 22.968 vs 23.169 s matched. Merge/gate alone was flat.
+The server arms exited zero and each pair health check passed.
+
+VERDICT -> Carry sampled partition+shared into the matched proposed
+recipe. Qualify 2048 through HTTP, mixed-load, two 200K and pressure
+recovery before selecting it. Keep page addressing isolated until the
+endpoint impact repeats. Leave the page merge/gate fusion off.
+
+## 2026-12-01 09:15 UTC - Upstream and quant identity checkpoint
+
+CONFIG -> Retain TP2 GGUF, ISTA GSQ-RCO IQ3_XXS and the local Intel
+kernels. Check the current TensorFold upstream and same-size quant
+availability alongside the measured local changes.
+
+COMMAND -> Read upstream stable v1.3.7 and main 23e389cc4 and compare
+its XPU model loader, cache and collectives with the frozen fork.
+Inspect the publisher's IQ3_XXS directory history and candidate size
+and publisher quality measurements in the FLE release card.
+
+RESULT -> The current upstream XPU path uses sharded MLX safetensors.
+Port grammar ownership fix 5750e6fc0a independently. Its bounded OOM
+fixture detects the earlier leak and passes after the port. The TP4
+and FP16 collective changes do not cover this local TP2 F32 recipe.
+The publisher IQ3_XXS directory shows the original upload for the
+installed 75.84 GB pair. The community FLE IQ3_XXS listing is 79.48 GB
+and reports lower BF16 KL on three publisher test texts. It is larger
+and has no matched local accuracy result for this serving stack.
+
+VERDICT -> Keep the local GGUF runtime and the qualified quant.
+The FLE artifact needs a loader, VRAM capacity and local accuracy gate
+before it can be compared as a serving candidate.
+
+## 2026-12-01 09:26 UTC - Two-card handoff and recorded verifier
+
+CONFIG -> R4 synthetic producer-peer stores, R7 exact partition-owned
+draft scorer, R6 lazy full-logit serving-path oracle, and the R7
+one-load verifier tool. R7 a5243740b native SHA256
+aa3af626aa3b752094226ef313c28dc752e6093f0e290f9c9a2b9952d28e2fd4.
+The verifier tool uses 4 streams x 2 fixed target rows and records
+bucket 8. Model load, graph rebuild, forced-row output hashing and
+lazy full-logit reconstruction are outside its timing samples.
+
+COMMAND -> CAMPAIGN_COLLECTIVE=1 window-v7.sh r4-transport
+r7-owned-micro r6-recordgate-lazy:1 r7-decode-ab-lazy4:lazy,4,2,24
+r7-decode-ab-peer4:peer,4,2,24. Evidence in window-20261201T091521Z.
+
+RESULT -> The peer transport completed 4000 exact replays with reset
+and teardown checks. The compact draft scorer matched raw PV/PI/PS,
+token and probability bits for physical owner assignments 0/1 and
+1/2/4/7 rows, including crossing, nonfinite values and row guards.
+The R6 record gate matched 128 full teacher logit rows, six argmax
+fixtures, interleaved partial keep and serial/speculative tokens.
+At C4, the repeated verifier controls were 22.328/22.345 ms with
+22.136 ms lazy, and 22.322/22.395 ms with 22.253 ms producer-peer.
+Each arm's full logits and target token picks matched. The two-card
+health and compiled-collective checks passed and teardown was clean.
+
+RESULT -> Upstream main advanced to 74ea6bc during the work. Its
+recent changes are other backends, host tests and CUDA lazy saves
+limited to unpaged caches. The shallow refs do not establish the
+full fork ancestry. The latest tree still lacks the local GGUF,
+paged RAM tier and captured TP2 implementation.
+
+VERDICT -> Keep both handoff changes optional. Measure the draft
+scorer and queue mode in actual requests. The verifier-only gains
+from lazy full logits and producer stores are small. Avoid moving a
+pending late draft across admission or eviction on eight physical
+slots. Test the established early first-token hook separately.
+
+## 2026-12-01 09:58 UTC - R6 solo chunk and recovery qualification
+
+CONFIG -> R6 3b1b8174, same GGUF, eight 200K slots, six warmed
+host slabs per card, exact sampling partition and penalty batch,
+512-row busy prefill. Compare 1024 and 2048 solo rows. Then force
+100 GPU pages to test recovery separately from the auto arena.
+
+COMMAND -> window-v7.sh r6-proposed1024:decode-screen+prefill-screen+mixed+token-oracle+sampling-matrix
+r6-proposed2048:decode-screen+prefill-screen+mixed+token-oracle+sampling-matrix+cache-branches+long-resident
+r6-proposed2048-park:park-proof r8-micros. Evidence in
+window-20261201T093446Z. Before pausing the daily unit, the quiet
+authenticated R4 run measured 1630 and 1520 tok/s at 4K and 32K,
+with 306 ms TTFT for the appended 32K prefix.
+
+RESULT -> R6 1024 vs 2048 measured 1621/1625 vs 1696/1705 tok/s
+at 4K, 1517 vs 1587 at 32K, and 1583 vs 1639 aggregate 4x4K.
+The 32K follow-up remained about 304 ms. Greedy C1/C4 medians
+were 147.64/248.79 and 149.64/250.76 tok/s. Sampled medians
+were 143.03/232.92 and 142.99/232.92 tok/s. All 14 prefill
+outputs, 20 oracle streams and 16 sampling-matrix streams matched.
+Both arms measured 383 ms median in-flight SSE gaps in the
+mixed test. One 2048-arm gap of 1.914 s aligned with a 1.900 s
+optional prefix save. Earlier stage traces isolate pinning as a
+large contributor on slab growth. Run a matched warm6/warm8 trace.
+
+RESULT -> Auto used 969 pages for 496128 tokens. Two 194861-token
+prompts returned their own markers. The follow-ups each reused
+194854 tokens, reached 194998 prompt tokens and produced 512
+tokens with 6.66 s of concurrent decode at 128.73 aggregate tok/s.
+No parks were logged in the auto arena. The forced 100-page
+C8 run completed 87 parks and 84 restores with no recorded errors.
+All eight 300-token native streams matched their solo references.
+Both arms passed post-health and native teardown exited 0.
+
+RESULT -> R8 036605e3 raw page block4/dot4/one-exp and banked
+selection passed on both cards, including exceptional values and
+200K selection lengths. Sampling key, subgroup merge and direct
+host output passed raw comparisons at four vocabularies including
+124160. The isolated K20, four-row merge was about 23.1 to 9.2 us.
+All 176 actual-shape BF16/F32 GEMM checks matched. Alternative
+tiles usually lost or tied at 2048 and need matched fresh timing
+before any shape-specific dispatch change. Pair post-health passed.
+
+VERDICT -> R6 2048 is the qualified cutover candidate. Keep 512
+busy rows and the existing RAM cache policy until matched latency
+results. Advance the R8 page and sampling changes to real model
+tests. Keep alternate dense GEMM tiles out of the serving profile.
+
+## 2026-12-01 10:01 UTC - R6 enabled on the daily endpoint
+
+CONFIG -> Qualified R6 3b1b8174, native SHA256
+c0fd0d147ec138c576b88ee1266a299780f05bc312d36a0b9b9e77c87f25861c.
+The existing canonical systemd drop-in selects the campaign env.
+Keep the frozen TensorFold profile and the saved R4 env available.
+
+COMMAND -> deploy/r6/cutover.sh, which selected the SHA-verified
+profile before the qualification window restarted the daily unit.
+Verify the actual binary in its systemd cgroup, /health, authenticated
+/v1/models, dd_functional.py and kv_gate.py budget. Evidence in
+deploy/r6 and window-20261201T093446Z.
+
+RESULT -> The canonical unit is active. The authenticated endpoint
+returned hotschmoe-dd first and the matching TensorFold research
+alias. The live arena reports 969 pages, 496128 tokens, two 200K
+resident streams and eight slots. Thinking, tool round trip, four
+concurrent requests, vision and 2048-token HTTP streaming passed.
+
+VERDICT -> Use R6 as the daily fallback during further optimization.
