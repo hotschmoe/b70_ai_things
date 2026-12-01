@@ -803,3 +803,94 @@ VERDICT -> The wider schedule benefits long prompts and has a
 small-prompt cost on these fixtures. Test the combined peer
 store profile against the previous live profile and retain the
 512-row concurrent chunk setting.
+
+## 2026-12-01 11:59 UTC - Out-of-order replay with hybrid drafting
+
+CONFIG -> R9 cb5ca4a59, 1024 solo and 512 busy. Keep shared
+drafts on the measured host route and select device drafts for
+the sole active lane. Compare out-of-order replay with the
+earlier out-of-order host and ordered hybrid runs on this binary.
+
+COMMAND -> window-v9.sh
+r9-hybrid-ooo:decode-screen+token-oracle+sampling-matrix,
+window-20261201T113436Z. Controls in window-20261201T104936Z.
+
+RESULT -> Median greedy C1/C4 173.92/254.02 tok/s, sampled
+168.40/238.78. Out-of-order host was 151.35/251.71 and
+146.36/239.79; ordered hybrid was 169.70/250.41 and
+164.34/239.72. All 30 timed outputs and 36 native oracle streams
+matched the controls. Exit was clean. Both cards and the
+compiled collective passed post-health.
+
+VERDICT -> Advance out-of-order hybrid to integrated correctness
+and forced-park gates. It gives about 15% C1 over the same queue
+with host-only drafting and 2.5% over ordered hybrid. The shared
+sampled rate is within 0.5% of either control.
+
+## 2026-12-01 12:07 UTC - Subgroup sampling and direct host output
+
+CONFIG -> R8 036605e3, fixed 1024 solo and 512 busy. Sampled
+partition keys and batched penalties in both arms. Change only
+the subgroup merge and direct host candidate output.
+
+COMMAND -> window-v9.sh r8-sampling and r8-sampling-both, each
+with decode-screen, sampling-matrix and sample-profile, under
+window-20261201T113436Z. Aggregate FN_SAMPLE_PROFILE timings for
+all-sampled windows over four rows using sample-phases.py.
+
+RESULT -> For 1536 windows per arm, mean sample draw fell from
+799 to 740 us, about 59 us of a 19.3 ms verifier. Sampled C1/C4
+medians were 144.05/237.44 vs 143.87/235.48 tok/s. All 30 HTTP
+output digests and 16 native ID streams matched. Both arms
+exited normally and both cards passed post-health.
+
+VERDICT -> Keep the established sampler. The phase-level gain
+was small relative to verification and the HTTP run showed no
+throughput benefit on these fixtures.
+
+## 2026-12-01 12:19 UTC - Move host tier reservation off request path
+
+CONFIG -> R8 036605e3, automatic int8 page arena, 1024 solo and
+512 busy. Compare six and eight 1 GiB host slabs per card.
+
+COMMAND -> window-v9.sh r8-served-warm6 and r8-served-warm8,
+using matched decode-screen, prefill-screen and mixed suites with
+cache phase timing, in window-20261201T113436Z.
+
+RESULT -> Both arms reproduced 14 prompt-screen and 30 decode
+outputs. Median decode throughput changed less than 0.3% on all
+four rows. For the two overlapping 29442-token prefills, median
+decode gaps stayed at 381-384 ms. Worst gaps were 400/1542 ms
+with six slabs and 397/399 ms with eight. The six-slab second
+save grew the tier to seven slabs and took 1402 ms to reserve.
+The eight-slab arm recorded no such allocation during these
+requests. Reservation at startup rose from 4.51 to 7.90 s;
+the extra four slabs consume 4 GiB across the two ranks. Both
+arms exited normally and both cards passed post-health.
+
+VERDICT -> Preallocate eight per card for the integrated arm.
+Tail spikes can still occur if a later workload grows beyond
+the initial tier allocation.
+
+## 2026-12-01 12:22 UTC - Publish the first token before drafting
+
+CONFIG -> R8 036605e3, eight warm slabs/card and otherwise
+matched behavior. Publish the already-selected first token
+ahead of initial MTP work on the native non-root-copy path.
+
+COMMAND -> window-v9.sh r8-served-warm8:...+first-token and
+r8-first-before:first-token+token-oracle, window-20261201T113436Z.
+Compare first-token cases at C1/C4, cap 1/128 and greedy/sampled,
+including cancellation and reuse. Use the R9 compact control
+for exact native token IDs.
+
+RESULT -> All 97 first-token suite outputs and 20 native ID
+streams matched. Median C1 TTFT at cap 128 fell about 6 ms in
+both modes. At C4 cap 128 the median across repeats for the last
+stream's first event was 793 vs 779 ms greedy and 791 vs 747 ms
+sampled. All eight timing groups improved. Both cards passed
+post-health and the process exited cleanly.
+
+VERDICT -> Include the setting in the integrated arm. Repeat
+the first-emission, cancel and full-ID gates under the final
+replay and draft settings before cutover.
