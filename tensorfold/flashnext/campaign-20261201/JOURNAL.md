@@ -291,3 +291,77 @@ VERDICT -> Carry the 1024-row solo chunk into longer exact and mixed
 serving tests. Keep 512 rows while a peer decodes. Repeat sampled C4
 with the warmed cache and the new top-k kernel. Short decode did not
 show a material standalone gain from the draft-head lane change.
+
+## 2026-12-01 08:41 UTC - Served prefill, two near-200K streams and RAM recovery
+
+CONFIG -> R4 efa3f4649, matched warmed 6 GiB/card RAM cache with
+64-token optional snapshot spacing, exact C8 H2 and measured
+GDN2, routed-prefill generation 2 and cache-only MTP absorption.
+Compare solo 512 vs 1024, busy 512 in each. Auto arena for normal
+traffic. Reduced 100-page arena only in the separate pressure arm.
+All use the same ISTA IQ3_XXS model, eight API lanes and 200K cap.
+
+COMMAND -> window-v5.sh r4-proposed:decode-screen+prefill-screen+mixed+cache-branches+token-oracle
+r4-proposed1024:prefill-screen+mixed+cache-branches+token-oracle+long-resident
+r4-proposed1024-park:park-proof r6-micros.
+Raw records in window-20261201T082028Z. Prefill counts exclude reused
+prefix tokens. C4 prefill takes the last first-token arrival. The resident
+test sends two 194861-token ledgers, then overlaps their cached coding
+follow-ups. The pressure test compares each of eight 11K requests at C8
+against its own complete 300-token solo output IDs.
+
+RESULT -> 512/1024 solo cold 4K prefill 1482/1630 tok/s, 32K
+1395/1519 tok/s, four cold 4K prompts 1462/1567 tok/s. All 14 prefill
+outputs, branch/rewind markers and all 20 complete short token streams
+matched. Both mixed decoder medians were near 383 ms with one 512-arm
+1.719 s max gap aligned with a 1.704 s cache save under fuller load.
+The 1024-arm mixed max gaps were 0.397 and 0.400 s. The warmed 512
+recipe also removed the recurring short C4 repeat's cache-save stall:
+last-arrival TTFT 2.458 to 0.782 s and largest emitted-token gap
+1.817 to 0.183 s versus the earlier R5 short control. This short comparison
+changes the cache settings and exact kernel recipe together. Short R4
+greedy/sampled C4 medians reached 249.1/225.0 tok/s.
+
+RESULT -> Auto KV found 1109 pages at 1024-row cap, enough for two
+200K lanes. Both long markers were exact. The follow-ups used 194854
+cached tokens each, reached 194998 input tokens, generated 512 tokens
+on both lanes and overlapped 6.623 s at 128.9 aggregate tok/s. There
+were no parks under auto KV. The reduced arena produced 89 parks and
+85 restores with no errors and identical complete IDs for all 8
+streams. All three serving arms exited zero and passed both-card health.
+
+RESULT -> R6 3b1b81742 native SHA256
+c0fd0d147ec138c576b88ee1266a299780f05bc312d36a0b9b9e77c87f25861c.
+The same window ran model-free single-card probes in parallel. Four-key
+paged attention PM/PL/PO matched every bit on both cards. The top-k
+partition kernel passed raw bits for four shard widths, four K values,
+NaNs/infinities/ties, and canaries. Representative four-row K=64
+partition launch fell from 613.2 to 37.4 us on card 0. This timer excludes
+merge and serving. Card 1's HC R8 matched four real-weight fixtures with
+zero reported spill or private bytes. Measured N=324 was 15.469 to
+15.313 us, close to the original. Pair health passed after the probes.
+
+VERDICT -> Qualify the 1024 solo, 512 busy R4 recipe for the canonical
+service smoke. Keep auto VRAM sizing and the frozen profile for rollback.
+Measure top-k in requests before considering promotion. Treat the R8
+HC difference as small until a recorded-window result shows otherwise.
+
+## 2026-12-01 08:46 UTC - Qualified campaign build live
+
+CONFIG -> Promote the R4 efa3f4649 1024-solo/512-busy recipe qualified
+above. The canonical systemd unit uses tf-dd-campaign.env. The original
+a4b1394c tf-dd-prod.env and unit drop-in are kept for immediate rollback.
+Retain the frontdoor and hotschmoe-dd as the primary client model ID.
+
+COMMAND -> deploy/early/cutover.sh after the pair windows and both-card
+health. Verify the native hash and staged systemd configuration, wait for
+an idle daily service, reload the unit and verify authenticated models,
+auto KV budget and dd_functional.py through port 18080.
+
+RESULT -> The service is active and healthy with eight streams. The
+primary and research aliases match. Arithmetic at C4, thinking, tool
+round trip, vision and all 2048 streamed generation tokens passed.
+This smoke ran while a separate CPU build was active, so its timing
+is not used as performance evidence. Raw files are in deploy/early.
+
+VERDICT -> Keep R4 as the daily reference while screening R6/R7.
