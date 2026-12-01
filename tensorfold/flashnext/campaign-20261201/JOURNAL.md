@@ -894,3 +894,90 @@ post-health and the process exited cleanly.
 VERDICT -> Include the setting in the integrated arm. Repeat
 the first-emission, cancel and full-ID gates under the final
 replay and draft settings before cutover.
+
+## 2026-12-01 12:50 UTC - Integrated R10 two-card qualification
+
+CONFIG -> R10 cb723c1d, native SHA256
+452d61b13db56e27a89c398c2bdd334e45d98a08dba4e9d11205e28f82319d9f.
+2048 solo with 512-row partial spans and 512 busy, peer-store
+MoE, out-of-order recorded verification, device draft chain for
+a sole lane and measured host drafts for multiple lanes. Publish
+the first selected token ahead of drafting. Warm eight host slabs
+per card. Eight 200000-token slots, automatic int8 KV arena.
+
+COMMAND -> build.sh campaign-r10 xpu-native; stage-final.sh ooo
+2048 8 0 1 1; run-final-window.sh, window-20261201T123000Z.
+The pressure arm changes only the page ceiling to 100. Pre and
+post both-card and compiled collective checks are preserved.
+
+RESULT -> 62 native streams matched across token oracle, sampling
+matrix, and cancel/reuse. All 97 first-token, 30 timed decode and
+14 prefill text outputs matched. Greedy C1/C4 medians were
+173.52/253.96 tok/s; sampled 168.73/238.62. Target-only was
+85.78/239.75 greedy and 84.86/233.14 sampled. Cold 4K was
+1611/1625 tok/s, 32K 1607 and four cold 4K prompts 1586. A 32K
+cached follow-up took 299 ms. Two 29442-token prefills overlapped
+an active decoder, which had max gaps of 391/392 ms.
+
+RESULT -> The auto arena held 967 pages, with budget for two 200K
+streams. Two 194861-token prompts stayed in VRAM. Each cached
+194854 of the 194998-token follow-up, with 6.54 s output overlap
+at 131.38 tok/s aggregate. At C4 and 19K each, cached follow-ups
+overlapped for 10.21 s at 224.47 tok/s. The 100-page pressure arm
+recorded 80 parks, 77 snapshot restores and zero errors. All eight
+300-token continuations matched their full solo token IDs. Both
+servers exited 0 and both-card and collective post-health passed.
+
+VERDICT -> R10 passed the lab release checks. Start the identical
+hashed profile in the canonical service and complete authenticated
+smoke and mixed traffic before claiming live stability.
+
+## 2026-12-01 12:52 UTC - Cut over the canonical daily service
+
+CONFIG -> The exact R10 profile from qualification, including
+2048/512 prefill, eight warm host slabs/card, and automatic int8
+page budgeting. Install the profile under the existing canonical
+60-tensorfold.conf drop-in, without changing the frontdoor or
+model names. Keep the prior R4 and frozen a4b1394c profiles available.
+
+COMMAND -> cutover-final.sh inside the final idle window after
+both research processes exited and GPU post-health passed. Check
+profile source hashes, binary hash and cgroup executable, then
+authenticated /v1/models and dd_functional.py. Artifacts in
+deploy/final and window-20261201T123000Z/daily-health.json.
+
+RESULT -> The primary model is hotschmoe-dd, with the TensorFold
+IQ3_XXS research alias present. Thinking, vision, a tool round
+trip, four concurrent requests and a 2048-token coding stream
+passed through port 18080. The live auto arena held 969 pages
+(496128 tokens) with budget for two 200K streams. The canonical
+unit is active, enabled and running the candidate executable.
+
+VERDICT -> R10 is live. Measure the authenticated endpoint and
+monitor the mixed-traffic soak on this exact process.
+
+## 2026-12-01 12:55 UTC - Authenticated R10 performance
+
+CONFIG -> Live canonical R10 unit behind the authenticated
+18080 frontdoor. Check the staged profile, process executable,
+binary SHA and aliases before timing. Timed sends start while
+the endpoint is idle, under the quiet CPU lease.
+
+COMMAND -> run-live-final.sh 60; compare-v4.py prefill-screen,
+decode-screen and target-screen, then release_traffic.py.
+Evidence in live-final-20261201T125231Z. Compare HTTP output
+digests, token counts and finish reasons to the R10 lab window.
+
+RESULT -> Cold 4K at 1610/1618 tok/s, 32K at 1600 tok/s and four
+cold 4K prompts at 1583 tok/s aggregate. The 32K cached follow-up
+took 301 ms with 32726/32768 tokens reused. Greedy C1/C4 medians
+were 173.34/253.92 tok/s; sampled 168.83/236.47. With drafting
+disabled per request, greedy C1/C4 reached 85.57/239.93 and
+sampled 84.80/229.00. Every one of the 54 output digests matched
+its lab run. The live mixed-traffic soak started at 12:55:27 UTC
+with up to four clients for 58 minutes before drain.
+
+VERDICT -> The live endpoint reproduces lab throughput and
+correctness on the matched screens. C4 exceeds 200 tok/s on these
+drafted and target-only workloads; cold prefill remains below
+2000 tok/s and target-only C1 below 100 tok/s.

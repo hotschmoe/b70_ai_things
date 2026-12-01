@@ -6,10 +6,17 @@ It serves both B70s with eight 200K slots. The frontdoor continues to
 serve the authenticated `hotschmoe-dd` model on port 18080.
 The older dedicated TensorFold unit is retained for historical windows.
 
-The campaign profile uses 1024-row solo prefill, 512 rows beside a decoder,
-and preallocated host slabs for the RAM cache and parking tier. To select
-the frozen TensorFold fallback, point `TF_DD_CONFIG` in the installed
-drop-in at `tf-dd-prod.env`, reload systemd, and restart the user unit.
+The campaign profile uses 2048-row solo prefill with partial spans split
+to 512 rows, and 512-row prefill alongside an active decoder. It uses
+direct MoE peer stores during eligible prompt passes and out-of-order
+recorded decode. A sole lane uses device drafts, while concurrent lanes
+use measured host drafts. The automatic int8 KV arena puts active state
+in VRAM and restores RAM snapshots under pressure. Eight preallocated
+1 GiB slabs per card serve the RAM prefix cache and parking tier.
+
+To select the frozen TensorFold fallback, point `TF_DD_CONFIG` in the
+installed drop-in at `tf-dd-prod.env`, reload systemd, and restart the
+user unit.
 
 To restore the saved Strata service, move the installed
 `60-tensorfold.conf` out of the user unit's drop-in directory, reload
