@@ -594,3 +594,34 @@ source ownership review found a retirement route that could
 recycle a sequence with pending draft IDs. Advance the R9
 retirement fix with cancellation and forced-park tests. Screen
 exact sparse merge and QSA changes on a full prefill workload.
+
+## 2026-12-01 10:33 UTC - Return the daily profile to 1024 rows
+
+CONFIG -> R8 standalone exact prefill with one load, production
+ISTA IQ3_XXS and PLE, INT8 pages, TP2, recorded gate and the same
+GDN2/expert2/MTP-absorb optimized configuration. Change prompt
+chunking only. A/B/A digests cover the full final-prefill logit
+row, first drafts and eight forced continuation rows.
+
+COMMAND -> r8-prefill-ab-short for p7 4103, r8-prefill-ab-long
+for t30k 29703, window-20261201T100342Z. Compare combined2048
+with combined512. While the research window held the cards,
+verify the R4 binary SHA and atomically select the saved R4 env
+for the runner's next canonical service start. Check the actual
+binary, /health and authenticated /v1/models after restart.
+Evidence in deploy/restore-r4-after-raw.
+
+RESULT -> The 4103-token fixture matched all digests. For 29703,
+the 512-row baseline digests match either side of the candidate,
+while 2048 rows alter the final logits, drafts and continuations.
+Measured 22.29/22.30 s for the controls and 18.65 s for the wider
+arm. Earlier 32K and near-195K HTTP checks were successful, but
+they do not establish full logit equivalence across prefill shapes.
+The R4 unit and its eight-slot authenticated endpoint were verified
+at 10:42 UTC, after the test server exited and pair health passed.
+
+VERDICT -> Hold the production profile at qualified R4 1024 while
+testing narrower partial spans. The failing fixture's last span
+is 1031 rows under 2048 versus 7 under 512. The shorter fixture
+ends in 7 rows in both arms. R9 explicitly screens this threshold
+hypothesis against aligned long cases and final rows in both paths.
