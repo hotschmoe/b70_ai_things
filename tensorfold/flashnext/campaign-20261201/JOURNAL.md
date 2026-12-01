@@ -1,0 +1,293 @@
+# TensorFold Flash-Next update and serving comparison
+
+## 2026-12-01 06:00 UTC - Campaign start
+
+CONFIG -> User requested an eight-hour local TensorFold update and
+optimization campaign ending with TensorFold on the hotschmoe-dd
+service and endpoint. Use the frozen a4b1394c release as the fallback.
+The starting daily is Strata Linux SYCL 0.1.69 EP. Retain the
+ISTA GSQ-RCO IQ3_XXS weights, two B70s, same host and driver stack and
+existing production MTP settings for the initial matched comparison.
+Store raw logs and configs in
+/mnt/vm_8tb/b70/results/tf-flashnext/campaign-20261201/.
+
+COMMAND -> Freeze the TensorFold profile and binary hashes. Compare
+the two engines in one leased window using the same HTTP client,
+short C1-C4 coding, cold 4K and 32K C1, four cold 20K histories, and
+multi-turn cache follow-ups. Use cpu-run --quiet and pair health
+around each arm. Read the latest upstream stable and main before
+selecting update candidates.
+
+RESULT -> The upstream XPU path still uses sharded MLX safetensors,
+and the fork carries the two-card GGUF loader, kernels and KV/vision
+paths. The already completed suffix-book trial (r5-t1-window1) passed
+identity but regressed fresh coding and prose. Leave it disabled.
+The new isolated fork branch has a targeted upstream grammar OOM
+ownership fix and an opt-in profiler accounting fix. The focused
+grammar test catches a real baseline leak and passes with the fix.
+Claude Fable and Opus CLI calls at high effort returned a subscription
+error before a model responded. Source and history audits used
+independent Terra 6.1 workers.
+
+VERDICT -> Start with matched production profiles. Keep the frozen
+artifact intact while qualifying small, separately measured changes.
+
+## 2026-12-01 06:15 UTC - Matched baseline and frozen daily
+
+CONFIG -> Strata release ffe61bdd and TensorFold a4b1394c, both
+production Flash-Next ISTA IQ3_XXS profiles on the same pair. This
+compares deployed recipes, including their existing draft and
+cache settings.
+
+COMMAND -> window.sh strata frozen, window-20261201T060133Z.
+The request payloads and caps matched. Cold prefill is measured
+to the first content event, including HTTP and admission.
+
+RESULT -> Both arms passed four concurrent arithmetic checks and
+all 12 long-prompt marker checks. Two repeats per short shape,
+1500 tokens at C1 and 512 tokens/stream at C2-C4. Coding aggregate
+decode was 133.7/139.2/153.8/158.3 tok/s for Strata and
+152.4/185.4/187.0/243.6 for TensorFold. First token on the
+cold 32K prompt took 27.37 vs 25.37 s. The actual appended
+32K follow-up took 0.37 vs 1.36 s. In the TensorFold log,
+the restore took 24.67 ms and one cache save took 1027.56 ms
+enqueue-to-completion. The cause of the long save is unproven.
+Both native exits were clean and both cards passed post-health.
+
+VERDICT -> Start the frozen TensorFold build under the canonical
+user unit at the end of the window. Authenticated model identity,
+vision, tool round trip, four concurrent requests and 2048-token
+streaming passed through port 18080. This is the live fallback
+while the independent candidate worktrees are tested.
+
+## 2026-12-01 06:40 UTC - First rebuilt candidate and prefill trace
+
+CONFIG -> R1 1f88f63d, upstream grammar OOM ownership fix and
+default-off two-rank prefill profiler. Reuse the frozen production
+GGUF, slots, draft settings, int8 pages, RAM tier and client workload.
+The R1 diagnostics arm alone enables prefill and cache timing.
+
+COMMAND -> CAMPAIGN_DRIVER=compare-next.py window-v2.sh r1:full
+diagnostics:diagnostic, window-20261201T062036Z in the campaign results.
+R1 native SHA256 74fe622d0bf1f2be177717683f3921c2be2c1d90e6201ea418d394335c4b1a6d.
+
+RESULT -> 32/32 outputs match the frozen run's text digests and
+token counts. Coding throughput across C1-C4 is
+153.0/185.4/198.7/238.2 tok/s, within run-to-run variation on these
+two repeats. Both arms exited 0 and passed pair health.
+At 36,329 profiled prefill rows, rank 0 measured 20.32 s of
+kernel activity and 4.20 s of gaps. Rank 1 measured 19.42 s
+and 5.02 s respectively. The rankings start with paged sparse
+attention (3.77 s), dense prefill GEMM (1.67 s), then HC down
+and up projections (1.38 and 1.37 s). Routed projections consume
+substantial time across multiple quant-specific kernels. The
+rank timelines overlap and the profile injects drains.
+Six correct 32K appended follow-ups span 0.24 to 1.15 s TTFT.
+One 314 MB/card save took 627 ms versus 78 ms after preparation.
+The host tier pins RAM in 1 GiB increments, with one slab already
+pinned per card at startup.
+
+VERDICT -> R1 passes the first production-output comparison.
+Profile enqueue, frame reservation and preparation separately
+before attributing slow saves. Stage checkpoint spacing, startup
+slab reservation, paired-head attention, strided projection
+output, and C8 projection geometry behind separate controls.
+Keep the frozen build as the canonical fallback between windows.
+
+## 2026-12-01 06:48 UTC - Recorded decode trace and cache startup correction
+
+CONFIG -> Same R1 serving recipe. Short 128-token greedy coding at
+C1 and C4, with trace off, host phase markers, and recorded bucket-4
+diagnostics. Cache-gap R2 158f8ef6 was queued after the trace arms.
+
+COMMAND -> CAMPAIGN_DRIVER=compare-next.py window-v2.sh
+r1:decode-profile markers:decode-profile bucket4:decode-profile
+r2-off:diagnostic r2-gap64:diagnostic, window-20261201T063625Z.
+Read decode-traces/markers-provisional.json and the closed
+bucket4-device-summary.json. R2 host tests had checked spacing
+behavior but missed its native environment registry entry.
+
+RESULT -> The traced median rounds were 20.36 ms at C1 and
+28.66 ms at C4. Verification measured 15.31/21.62 ms and
+drafting 4.64/6.94 ms. At C1 the 21 four-row diagnostic windows
+took a median 18.36 ms with 0.119 ms of queue-submit time.
+Rank 0 attention/HC and MoE/HC spanned 6.87/8.29 ms. Inclusive
+attention and MoE AR spans were 1.00 and 1.25 ms. Rank 0
+kernel timestamp union was 13.42 ms. The diagnostic adds
+barriers and does not capture C4's usual 8/16-row buckets.
+The trace arms each passed pair post-health and exited 0.
+R2 exited 134 during startup when the strict parser read its
+unregistered gap key. Both cards passed recovery health and
+the frozen daily listener passed health after restart.
+
+VERDICT -> Fix the registry in the next candidate and test
+the native setting defaults and valid/invalid values before
+using the GPU window. R2 produced no latency comparison.
+Focus decode work on the verified window and draft body.
+Check bucket 8 and seeded sampling in a later window.
+
+## 2026-12-01 07:05 UTC - Cache slab stalls isolated
+
+CONFIG -> R3 8a89c1ac1 with original production model, eight
+200K-capable streams, 512-row prompt chunks, paged INT8, RAM
+parking/mirror, and unchanged recorded verify and draft policy.
+Use the same cache/device timings in all three serving arms.
+Change startup slabs per card from 1 to 3, or independently set
+the optional checkpoint gap to 64 tokens.
+
+COMMAND -> stage-r3.sh and window-v3.sh r3-micros
+r3-cache1:diagnostic+token-oracle r3-cache3:diagnostic
+r3-gap64:diagnostic. Raw evidence is in window-20261201T065404Z.
+R3 native SHA256 70d0f0b01073bc4527c319aefaab55460bc730f43a0adacbc55c26697c28cb8b.
+
+RESULT -> All nine prompt and follow-up outputs matched by text
+digest and token count across the three arms. The six actual
+32K appended turns reused the exact same cache positions.
+Their TTFT median and max were 1.215/1.727 s with one warm slab,
+0.754/1.578 s with three, and 0.666/1.375 s with gap 64.
+Four baseline outliers spent 738-1276 ms in snapshot reservation
+and each grew both host pools by a 1 GiB slab. Queue wait was
+under 1.1 ms in those saves, preparation under 0.3 ms, and the
+copy phase about 75-110 ms. The gap reduced saves above the chosen
+32K cache position from 16 to 12. Three slabs still needed later
+growth. Each server exited 0 and passed both-card post-health.
+The frozen unit restarted after the window.
+
+RESULT -> Card 0 passed 576 C8 projection comparisons on each
+of raw and split weight layouts over all 48 layers. Both loaded
+kernels report zero private and spill bytes. Card 1 passed all
+24 fused activation preparation checks including both output
+byte buffers, guard bytes, and input preservation. These are
+isolated correctness checks. The first R3 serving token-stream
+oracle returned complete 256-token greedy and seeded sampled
+responses at C1 and C4 with drafts enabled and disabled.
+
+VERDICT -> Test six startup slabs with and without gap 64 to
+check whether moving allocations out of the request path removes
+the tail. Check branch reuse and RAM park/restore before enabling
+either control. Use matched serving or prompt A/B screens for
+kernel speed. Do not infer throughput from fixture parity.
+
+## 2026-12-01 07:21 UTC - Cache tail and C8 serving results
+
+CONFIG -> R3 native 70d0f0b0. Keep the same model, slots, chunk,
+recorded INT8 and MTP settings. Measure six warm slabs and then
+six slabs plus optional gap 64. Separately compare the C8 fused
+projection with its extra column groups at 5-8 rows, off vs on.
+
+COMMAND -> window-v3.sh r3-cache6:diagnostic
+r3-cache6-gap64:diagnostic r3:decode-screen+token-oracle
+r3-c8h2:decode-screen+token-oracle, window-20261201T070611Z.
+Each decode cell uses three repeats, 1024 C1 tokens or 640 per C4
+stream. Sampled mode uses T=0.6, top-k=20, top-p=0.9, seeded
+sampling and presence penalty 0.8. The token stream oracle also
+checks complete 256-token ID arrays with drafts on and off.
+
+RESULT -> With six warm slabs, the six appended 32K turns had
+median/max TTFT 0.395/0.398 s. Adding gap 64 yielded
+0.313/0.315 s versus the earlier 1.215/1.727 s one-slab control.
+Cache positions and outputs matched. Warm-allocation cost at
+startup was 3.53-8.32 s. The maximum measured reservation for
+the later 32K saves was 0.119 ms. This pins RAM before it is
+needed in a request.
+
+RESULT -> C8 projection retained all 30 decode output hashes,
+token counts and finish reasons and matched 20/20 complete
+token-ID streams in the oracle. Greedy C1 was 148.0 -> 148.7
+tok/s and greedy C4 aggregate 243.2 -> 250.7 tok/s. Sampled C1
+was 140.7 -> 141.6 and C4 aggregate 214.1 -> 216.2 tok/s.
+All four experiment arms exited 0 and passed both-card health.
+Editing the runner during this window caused a trailing shell
+error after the four arms finished. Its cleanup restored the
+frozen unit, and the daily health check passed. The next runner
+executes a separate script copy for each window.
+
+VERDICT -> The six-slab setting removes the observed allocation
+tail. Qualify the gap with branching, RAM pressure and long
+contexts. C8 projection has a small positive first C4 comparison.
+Repeat it in the consolidated candidate before promotion.
+
+## 2026-12-01 07:40 UTC - Single-load prefill A/B and named decode
+
+CONFIG -> R4 efa3f464 built with Zig 0.17 in 431 s, native
+SHA256 a8edbaf043b19a322f8ef9e02edc5ee4ac1ab4d95a9908cb4893205ef07853d0.
+Use the same flash model and paged INT8 recording. The standalone
+prefill harness uses the same 512-row passes with a 1024 allocation
+cap at a fixed 4103-token chat prefix and includes MTP absorption.
+Reset and explicit synchronization occur outside timing.
+
+COMMAND -> window-v4.sh r4-prefill-ab:7,4103,all,2
+r4-bucket4:decode-profile r4-bucket8:sample-profile r4:token-oracle.
+Evidence window-20261201T072732Z. Compress host trace analysis
+with decode-traces/analyze_decode.py. Named kernel manifests match
+every rank's diagnostic interval order and include actual grids.
+
+RESULT -> Across the seven single-load A/B/A arms all checked
+final logits, draft IDs/probabilities and eight forced-continuation
+logit hashes match. Relative median elapsed time against the
+bracketing controls: paired heads +3.18%, GDN J2 -1.21%, J4 +1.23%,
+strided GEMM -0.67%, fused activation prep -0.49%, expert generation
+2 -1.12%, MTP cache-only absorption -1.47%. Individual wins are
+small. R3 vs R4 served token oracle matched 20/20 complete streams.
+All GPU steps exited cleanly with healthy cards and the frozen
+daily service restarted.
+
+RESULT -> The named C1 R4 recorded capture ranks fused projections
+1.65 ms, HC down 1.60 ms and HC upmix 1.55 ms by per-rank timestamp
+union. The typical sampled C4 R8 capture saw 2.98, 1.78 and 1.86 ms
+respectively. C4 R8 diagnostic replay median 24.73 ms over 26 windows.
+C4 host-marker medians included 2.14 ms for sampling and 5.52 ms
+in MTP, of which body append 3.71 ms, body drain 0.69 ms,
+gather 0.62 ms and score 0.13 ms. These spans are diagnostic and
+overlap with enclosing phases. The two ranks' durations do not sum
+to end-to-end latency. Outputs are r4-bucket4-summary.json and
+r4-bucket8-summary.json under decode-traces.
+
+VERDICT -> Leave paired heads and GDN J4 off on this shape. Carry
+GDN J2, expert generation 2 and cache-only MTP absorption into
+longer shape and serving screens. Profile larger solo chunks with
+separate quality gates. R5 stages bounded shared penalty gathers
+and live-lane MTP head scoring against measured sampled-path costs.
+
+## 2026-12-01 08:08 UTC - Larger prefill chunks and R5 decode screens
+
+CONFIG -> R4 standalone cold prefill on the deployed model and paired
+B70s, exact 4103-token fixture, common 1024-row allocation cap. R5
+5f00f64e4 serves the same production recipe with the new controls off,
+penalized sampling batch only, or active draft-head lanes only. R5
+native SHA256 8dccb1ae94d88476e69c8129886c3f5fb8bbea613cf99b2d3cb417bdc3a96945.
+
+COMMAND -> stage-r5.sh and window-v4.sh r5-merge-micro
+r4-prefill-ab-chunk:7,4103,chunk1024,2 r5:decode-screen+token-oracle
+r5-penalty:decode-screen+token-oracle r5-mtphead:decode-screen+token-oracle.
+Raw identity, health, output IDs, logs and matched.json are in
+window-20261201T075222Z. Short decode repeats each C1/C4 greedy and
+seeded traffic three times. Sampled traffic uses temperature 0.6,
+top-k 20, top-p 0.9 and presence penalty 0.8.
+
+RESULT -> With 512-row chunks standalone median is 2.891 s versus
+2.604 s for 1024 rows (1419 vs 1576 tok/s, -9.9% elapsed). All samples
+matched full last logits, three draft IDs and probabilities, and
+full logits at eight forced continuation rows. The page-merge/gate
+fusion passed device output bits and canaries on card 0. Its full
+path latency was not timed. R5's first compile found a missing type
+on the default Sampling value. The explicit type fixed the build,
+and the full environment suite and GPU screens ran on that binary.
+
+RESULT -> With penalized batching off/on, C1 greedy was 149.1/147.9,
+sampled C1 141.7/141.4, C4 greedy 245.7/244.3, and sampled C4
+215.5/218.3 tok/s. With the draft-head lane change alone those were
+149.7, 141.9, 246.3, and 215.6. Each candidate matched all 30
+text/count pairs and all 20 complete raw token-ID streams including
+target-only requests. A mandatory short-prefix save at token 100
+took 1.69/1.29/1.35 s for the same C4 repeat across the three arms.
+That repeat's max in-flight SSE gap was 1.82/1.41/1.47 s. The
+phase timings were off. Earlier timed long-prefix arms established
+pinned-slab reservation as a mechanism, with short cases pending
+confirmation on the same workload. All three clean exits and pair
+post-health checks passed.
+
+VERDICT -> Carry the 1024-row solo chunk into longer exact and mixed
+serving tests. Keep 512 rows while a peer decodes. Repeat sampled C4
+with the warmed cache and the new top-k kernel. Short decode did not
+show a material standalone gain from the draft-head lane change.
