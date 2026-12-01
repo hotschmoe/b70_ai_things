@@ -625,3 +625,50 @@ testing narrower partial spans. The failing fixture's last span
 is 1031 rows under 2048 versus 7 under 512. The shorter fixture
 ends in 7 rows in both arms. R9 explicitly screens this threshold
 hypothesis against aligned long cases and final rows in both paths.
+
+## 2026-12-01 10:52 UTC - Independent attention and expert kernel checks
+
+CONFIG -> R9 cb5ca4a5, native SHA256
+cabff86328875c14ddba34c2e7850cda2a28df48eaca96828196970169b26929.
+Keep all new kernel selectors default off. Check the QSA score
+SLM transpose and ordered sparse merge block loads on each card.
+Check IQ3_S and IQ3_XXS with raw and split weights, cap32 and
+cap64. Time dispersed, rotating expert groups at R1/4/8/16.
+
+COMMAND -> build.sh campaign-r9 xpu-native xpu-fn-record-gate
+xpu-fn-pf-profile xpu-fn-pages-test xpu-fn-gguf-test. Run r9-micros
+in window-20261201T104936Z with two independent one-card leases.
+Prior R8 prefill fixtures are in window-20261201T100342Z.
+
+RESULT -> Both page formats, multiple row counts, permuted pages,
+query offsets and guard cells match the QSA reference byte for
+byte. Sparse merge compares the BF16 output and guards exactly.
+All 272 real-weight IQ3 correctness cases pass for q8 bytes and
+F32 intermediates. The timed shapes are within about 2% of
+control, with mixed direction. The pair health gates pass.
+R8 at 29703 rows matched raw outputs for block4, dot4, one-exp
+and banked QSA. Their wall changes at 512 rows were all under 1%.
+
+VERDICT -> Leave cyclic IQ3 scheduling off. Advance transpose and
+block-load merge to the full-model screen. Use the same long
+fixture at three lengths to isolate partial-tail numerics.
+
+## 2026-12-01 10:59 UTC - Exact long prefill with partial spans split
+
+CONFIG -> R9, same t30k token array, one model load. A/B/A compares
+the 512-row combined control with full 2048-row passes and smaller
+partial spans processed in 512-row steps. Use the same eight forced
+continuation IDs and hash the entire first row and draft outputs.
+
+COMMAND -> window-v8.sh
+r9-prefill-ab-tails:9,28679+29191+29703,combined2048_tail,1.
+Evidence in window-20261201T104936Z/r9-prefill-ab-tails.
+
+RESULT -> Exact at 28679, 29191 and 29703 tokens. The respective
+control-pair median durations were 21.58, 21.90 and 22.31 s.
+The candidate took 17.99, 18.40 and 18.86 s. The 29703-length
+control digest also matches the earlier failing arm's controls.
+
+VERDICT -> The tail change resolves the observed numerical
+difference in this fixture. Test 90K, HTTP cache branches and
+near-200K residency before selecting it for the daily service.
